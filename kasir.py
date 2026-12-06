@@ -5,7 +5,9 @@ Tugas Besar Algoritma & Rekursif
 Jalankan:  python kasir.py
 Fungsi rekursif ada di algoritma.py
 """
+import json
 import os
+import time
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 from datetime import datetime
@@ -36,6 +38,7 @@ C = {
     "line": "#DCE6F4",
     "ok": "#2E9E5B",
     "danger": "#C0392B",
+    "danger_bg": "#FDE8E6",
 }
 FONT = "Segoe UI"
 
@@ -53,7 +56,25 @@ PRODUK_AWAL = [
 ]
 
 FILE_RIWAYAT = "riwayat_transaksi.txt"
+# data produk disimpan di sini agar tambah/hapus produk tidak hilang saat aplikasi ditutup
+# (hapus file ini untuk mengembalikan ke PRODUK_AWAL)
+FILE_PRODUK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "produk.json")
 KOLOM_GRID = 3
+
+
+def muat_produk():
+    """Baca produk.json bila ada dan valid; jika tidak, pakai PRODUK_AWAL."""
+    try:
+        with open(FILE_PRODUK, encoding="utf-8") as f:
+            data = json.load(f)
+        hasil = []
+        for p in data:
+            hasil.append({"kode": str(p["kode"]).upper(), "nama": str(p["nama"]),
+                          "desk": str(p.get("desk", "")), "harga": int(p["harga"]),
+                          "stok": int(p["stok"])})
+        return hasil
+    except (OSError, ValueError, KeyError, TypeError):
+        return [dict(p) for p in PRODUK_AWAL]
 
 
 class Tombol(tk.Label):
@@ -75,12 +96,12 @@ class KasirApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Toko Alat Tulis - Aplikasi Kasir")
-        self.geometry("1180x700")
+        self.geometry("1180x760")
         self.minsize(1000, 600)
         self.configure(bg=C["bg"])
 
         # produk selalu terurut menurut kode (syarat binary search)
-        self.produk = alg.merge_sort(PRODUK_AWAL, key=lambda p: p["kode"])
+        self.produk = alg.merge_sort(muat_produk(), key=lambda p: p["kode"])
         self.keranjang = []
         self.urut_key = "kode"
         self.urut_desc = False
@@ -177,9 +198,10 @@ class KasirApp(tk.Tk):
         self.grid_frame.bind("<Configure>",
                              lambda _e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self._win, width=e.width))
+        self._scroll_target = self.canvas          # berubah ke keranjang saat kursor di atasnya
         self.bind_all("<MouseWheel>", self._scroll)
-        self.bind_all("<Button-4>", lambda _e: self.canvas.yview_scroll(-2, "units"))
-        self.bind_all("<Button-5>", lambda _e: self.canvas.yview_scroll(2, "units"))
+        self.bind_all("<Button-4>", lambda _e: self._scroll_target.yview_scroll(-2, "units"))
+        self.bind_all("<Button-5>", lambda _e: self._scroll_target.yview_scroll(2, "units"))
 
         # ---- kanan: panel keranjang
         self.panel = tk.Frame(body, bg=C["card"], width=340,
@@ -190,7 +212,7 @@ class KasirApp(tk.Tk):
         self._buat_panel()
 
     def _scroll(self, e):
-        self.canvas.yview_scroll(-1 * (e.delta // 120), "units")
+        self._scroll_target.yview_scroll(-1 * (e.delta // 120), "units")
 
     # --------------------------------------------------------------- panel
     def _buat_panel(self):
@@ -216,6 +238,8 @@ class KasirApp(tk.Tk):
         self.v_total = tk.StringVar()
         self.var_diskon = tk.StringVar(value="0")
         self.var_bayar = tk.StringVar()
+        self.v_rek = tk.StringVar()
+        self.v_ite = tk.StringVar()
 
         # pilihan metode penghitungan total (bahan perbandingan rekursif vs iteratif)
         rm = tk.Frame(bawah, bg=C["card"])
@@ -244,6 +268,16 @@ class KasirApp(tk.Tk):
         baris("TOTAL", self.v_total, font_l=(FONT, 12, "bold"), fg_l=C["ink"],
               font=(FONT, 15, "bold"), fg=C["primary"])
 
+        # hasil penghitungan subtotal dengan KEDUA algoritma (nilai + waktu jalan)
+        kotak = tk.Frame(bawah, bg=C["accent"])
+        kotak.pack(fill="x", pady=(8, 0))
+        tk.Label(kotak, text="Perbandingan algoritma (subtotal)", bg=C["accent"], fg=C["primary_d"],
+                 font=(FONT, 8, "bold"), anchor="w").pack(fill="x", padx=8, pady=(5, 1))
+        tk.Label(kotak, textvariable=self.v_rek, bg=C["accent"], fg=C["ink"], font=(FONT, 9),
+                 anchor="w").pack(fill="x", padx=8)
+        tk.Label(kotak, textvariable=self.v_ite, bg=C["accent"], fg=C["ink"], font=(FONT, 9),
+                 anchor="w").pack(fill="x", padx=8, pady=(0, 5))
+
         tk.Label(bawah, text="Uang bayar (Rp)", bg=C["card"], fg=C["muted"],
                  font=(FONT, 9), anchor="w").pack(fill="x", pady=(10, 2))
         eb = tk.Entry(bawah, textvariable=self.var_bayar, justify="right", font=(FONT, 12), relief="flat",
@@ -256,8 +290,20 @@ class KasirApp(tk.Tk):
                hover=C["accent"], font=(FONT, 9), pady=4).pack(fill="x", pady=(6, 0))
 
         # daftar item
-        self.cart_area = tk.Frame(p, bg=C["card"])
-        self.cart_area.pack(fill="both", expand=True, padx=16)
+        wrap = tk.Frame(p, bg=C["card"])
+        wrap.pack(fill="both", expand=True, padx=(16, 8))
+        self.cart_canvas = tk.Canvas(wrap, bg=C["card"], highlightthickness=0)
+        sb = ttk.Scrollbar(wrap, orient="vertical", command=self.cart_canvas.yview)
+        self.cart_canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.cart_canvas.pack(side="left", fill="both", expand=True)
+        self.cart_area = tk.Frame(self.cart_canvas, bg=C["card"])
+        win = self.cart_canvas.create_window((0, 0), window=self.cart_area, anchor="nw")
+        self.cart_area.bind("<Configure>", lambda _e: self.cart_canvas.configure(
+            scrollregion=self.cart_canvas.bbox("all")))
+        self.cart_canvas.bind("<Configure>", lambda e: self.cart_canvas.itemconfigure(win, width=e.width))
+        self.cart_canvas.bind("<Enter>", lambda _e: setattr(self, "_scroll_target", self.cart_canvas))
+        self.cart_canvas.bind("<Leave>", lambda _e: setattr(self, "_scroll_target", self.canvas))
 
     # --------------------------------------------------------------- toast
     def _buat_toast(self):
@@ -322,6 +368,8 @@ class KasirApp(tk.Tk):
         else:
             Tombol(isi, "+ Keranjang", lambda kd=p["kode"]: self.tambah_ke_keranjang(kd),
                    pady=5).pack(fill="x")
+        Tombol(isi, "Hapus produk", lambda kd=p["kode"]: self.hapus_produk(kd), bg=C["card"],
+               fg=C["danger"], hover=C["danger_bg"], font=(FONT, 8), pady=2).pack(fill="x", pady=(4, 0))
 
     def _muat_foto(self, kode):
         """Cari foto/<kode>.(png|jpg|jpeg|gif); None jika tidak ada atau gagal dibaca."""
@@ -404,7 +452,32 @@ class KasirApp(tk.Tk):
             self.produk + [{"kode": kode, "nama": nama.strip(), "desk": "Produk baru",
                             "harga": harga, "stok": stok}],
             key=lambda p: p["kode"])
+        self._simpan_produk()
         self._gambar_produk()
+        self._tampil_toast(f"{nama.strip()} ditambahkan")
+
+    def hapus_produk(self, kode):
+        p = self._produk_by_kode(kode)
+        if not p:
+            return
+        if not messagebox.askyesno("Hapus produk", f"Hapus '{p['nama']}' ({kode}) dari daftar produk?"):
+            return
+        idx = alg.binary_search(self.produk, kode)             # rekursif
+        self.produk = self.produk[:idx] + self.produk[idx + 1:]
+        self.keranjang = [it for it in self.keranjang if it["kode"] != kode]
+        self._foto_cache.pop(kode, None)
+        self.cari_kode = None
+        self._simpan_produk()
+        self._gambar_produk()
+        self._refresh_keranjang()
+        self._tampil_toast(f"{p['nama']} dihapus")
+
+    def _simpan_produk(self):
+        try:
+            with open(FILE_PRODUK, "w", encoding="utf-8") as f:
+                json.dump(self.produk, f, ensure_ascii=False, indent=2)
+        except OSError as e:
+            print(f"[PRODUK] gagal menyimpan produk.json: {e}")
 
     def _produk_by_kode(self, kode):
         idx = alg.binary_search(self.produk, kode)
@@ -438,6 +511,13 @@ class KasirApp(tk.Tk):
             it["qty"] = baru
         self._refresh_keranjang()
 
+    def hapus_item(self, kode):
+        it = next((x for x in self.keranjang if x["kode"] == kode), None)
+        if it:
+            self.keranjang.remove(it)
+            self._refresh_keranjang()
+            self._tampil_toast(f"{it['nama']} dihapus dari keranjang")
+
     def kosongkan(self):
         self.keranjang = []
         self._refresh_keranjang()
@@ -460,6 +540,16 @@ class KasirApp(tk.Tk):
             return max(0, min(100, int(self.var_diskon.get() or 0)))
         except ValueError:
             return 0
+
+    def _banding(self, ulang=200):
+        """Subtotal dari KEDUA algoritma beserta waktu rata-rata satu pemanggilan (mikrodetik)."""
+        def waktu_us(fn):
+            t0 = time.perf_counter()
+            for _ in range(ulang):
+                fn(self.keranjang)
+            return (time.perf_counter() - t0) / ulang * 1e6
+        return (alg.hitung_total(self.keranjang), waktu_us(alg.hitung_total),
+                alg.hitung_total_iteratif(self.keranjang), waktu_us(alg.hitung_total_iteratif))
 
     def _hitung(self):
         hitung = alg.hitung_total if self.metode == "rekursif" else alg.hitung_total_iteratif
@@ -488,6 +578,8 @@ class KasirApp(tk.Tk):
                      anchor="w").pack(fill="x")
             tk.Label(kiri, text=alg.format_rupiah(it["harga"] * it["qty"]), bg=C["card"],
                      fg=C["primary"], font=(FONT, 10), anchor="w").pack(fill="x")
+            Tombol(r, "✕", lambda k=it["kode"]: self.hapus_item(k), bg=C["card"], fg=C["danger"],
+                   hover=C["danger_bg"], padx=6, pady=0, font=(FONT, 10, "bold")).pack(side="right")
             q = tk.Frame(r, bg=C["card"])
             q.pack(side="right")
             for t, d in (("−", -1), ("+", 1)):
@@ -502,6 +594,11 @@ class KasirApp(tk.Tk):
         self.v_sub.set(alg.format_rupiah(s))
         self.v_pot.set("-" + alg.format_rupiah(pot))
         self.v_total.set(alg.format_rupiah(tot))
+
+        hr, tr, hi, ti = self._banding()
+        pakai = self.metode
+        self.v_rek.set(f"{'▶ ' if pakai == 'rekursif' else '   '}Rekursif: {alg.format_rupiah(hr)}  ({tr:.1f} µs)")
+        self.v_ite.set(f"{'▶ ' if pakai == 'iteratif' else '   '}Iteratif: {alg.format_rupiah(hi)}  ({ti:.1f} µs)")
 
     # ------------------------------------------------------------ pembayaran
     def bayar(self):
@@ -525,7 +622,8 @@ class KasirApp(tk.Tk):
         for it in self.keranjang:
             self._produk_by_kode(it["kode"])["stok"] -= it["qty"]
 
-        struk = self._buat_struk(waktu, subtotal, potongan, total, uang, kembalian, pecahan)
+        banding = self._banding()
+        struk = self._buat_struk(waktu, subtotal, potongan, total, uang, kembalian, pecahan, banding)
         try:
             with open(FILE_RIWAYAT, "a", encoding="utf-8") as f:
                 f.write(struk + "\n" + "=" * 36 + "\n")
@@ -536,10 +634,11 @@ class KasirApp(tk.Tk):
         self.var_bayar.set("")
         self.var_diskon.set("0")
         self._gambar_produk()
+        self._simpan_produk()
         self._refresh_keranjang()
         self._tampil_struk(struk)
 
-    def _buat_struk(self, waktu, subtotal, potongan, total, uang, kembalian, pecahan):
+    def _buat_struk(self, waktu, subtotal, potongan, total, uang, kembalian, pecahan, banding):
         r = alg.format_rupiah
         baris = ["      TOKO ALAT TULIS", f"  {waktu}", "-" * 36]
         for it in self.keranjang:
@@ -555,13 +654,17 @@ class KasirApp(tk.Tk):
             baris += ["", "Rincian kembalian:"]
             for nominal, jml in pecahan:
                 baris.append(f"  {jml} x {r(nominal)}")
+        hr, tr, hi, ti = banding
+        baris += ["", "Perhitungan subtotal:",
+                  f"  Rekursif: {r(hr)} ({tr:.1f} µs)",
+                  f"  Iteratif: {r(hi)} ({ti:.1f} µs)"]
         baris += ["", "   Terima kasih sudah berbelanja!"]
         return "\n".join(baris)
 
     def _tampil_struk(self, teks):
         w = tk.Toplevel(self)
         w.title("Struk Pembayaran")
-        w.geometry("360x480")
+        w.geometry("380x560")
         w.configure(bg=C["bg"])
         t = tk.Text(w, font=("Courier New", 10), wrap="none", relief="flat", bg="white")
         t.insert("1.0", teks)
