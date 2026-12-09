@@ -302,3 +302,88 @@ class JendelaGrafik(tk.Toplevel):
 
 def buka(master, C, font):
     JendelaGrafik(master, C, font)
+
+
+# ------------------------------------------------------------ diagram untuk struk
+KUNING = "#FEF3C7"
+
+
+def gambar_banding(cv, C, F, n, tr, ti):
+    """Diagram perbandingan rekursif vs iteratif untuk satu transaksi.
+
+    n  : jumlah item di keranjang      tr, ti : waktu rekursif / iteratif (mikrodetik)
+    Bagian atas : diagram batang waktu jalan.
+    Bagian bawah: diagram cara kerja (tumpukan call stack vs satu perulangan).
+    """
+    cv.delete("all")
+    w = cv.winfo_width()
+    if w < 150:
+        return
+    biru, hijau = C["primary"], HIJAU
+
+    # ---- A. diagram batang waktu
+    cv.create_text(16, 18, anchor="w", text="Waktu jalan penghitungan subtotal",
+                   fill=C["ink"], font=(F, 11, "bold"))
+    cv.create_text(16, 38, anchor="w", text=f"{n} item di keranjang  ·  batang lebih pendek = lebih cepat",
+                   fill=C["muted"], font=(F, 9))
+    maks = max(tr, ti, 1e-9)
+    x0 = 82
+    lebar_maks = max(40, w - x0 - 84)
+    for i, (nama, t, warna) in enumerate((("Rekursif", tr, biru), ("Iteratif", ti, hijau))):
+        y = 62 + i * 36
+        cv.create_text(16, y + 11, anchor="w", text=nama, fill=C["ink"], font=(F, 10, "bold"))
+        lebar = max(4, t / maks * lebar_maks)
+        cv.create_rectangle(x0, y, x0 + lebar, y + 22, fill=warna, outline="")
+        cv.create_text(x0 + lebar + 8, y + 11, anchor="w", text=f"{t:.2f} µs", fill=C["ink"], font=(F, 9, "bold"))
+    if ti > 0:
+        cv.create_text(16, 140, anchor="w", fill=C["muted"], font=(F, 9),
+                       text=f"Rekursif sekitar {tr / ti:.1f}x lebih lama (overhead pemanggilan fungsi)")
+    cv.create_line(16, 162, w - 16, 162, fill=C["line"])
+
+    # ---- B. diagram cara kerja & memori
+    cv.create_text(16, 182, anchor="w", text="Cara kerja dan pemakaian memori",
+                   fill=C["ink"], font=(F, 11, "bold"))
+    bw = int(w * 0.40)
+    cx_k, cx_r = w * 0.26, w * 0.74
+    cv.create_text(cx_k, 214, text="REKURSIF", fill=biru, font=(F, 10, "bold"))
+    cv.create_text(cx_r, 214, text="ITERATIF", fill=hijau, font=(F, 10, "bold"))
+
+    def kotak(cx, y, teks, fill, tebal=0, fg=None, warna_garis=None):
+        cv.create_rectangle(cx - bw / 2, y, cx + bw / 2, y + 26, fill=fill,
+                            outline=warna_garis or C["line"], width=tebal or 1)
+        cv.create_text(cx, y + 13, text=teks, fill=fg or C["ink"], font=(F, 9))
+
+    # rekursif: tumpukan frame (n+1 lapis, yang terlalu panjang diringkas)
+    if n + 1 <= 5:
+        label = [f"hitung_total(i={k})" for k in range(n)] + [f"i={n} → 0  (base case)"]
+    else:
+        label = ["hitung_total(i=0)", "hitung_total(i=1)", "hitung_total(i=2)", "⋮",
+                 f"i={n} → 0  (base case)"]
+    y = 238
+    for j, teks in enumerate(label):
+        if teks == "⋮":
+            cv.create_text(cx_k, y + 10, text="⋮", fill=C["muted"], font=(F, 12, "bold"))
+            y += 22
+        else:
+            dasar = j == len(label) - 1
+            kotak(cx_k, y, teks, KUNING if dasar else C["accent"], warna_garis=biru)
+            y += 26
+        if j < len(label) - 1:
+            cv.create_line(cx_k, y, cx_k, y + 14, arrow="last", fill=biru, width=2)
+            y += 14
+    cv.create_text(cx_k, y + 22, text=f"{n + 1} lapis call stack", fill=C["ink"], font=(F, 9, "bold"))
+    cv.create_text(cx_k, y + 40, text="memori O(n)", fill=biru, font=(F, 10, "bold"))
+
+    # iteratif: satu perulangan, satu variabel
+    kotak(cx_r, 238, "for item in keranjang:", C["accent"], warna_garis=hijau)
+    kotak(cx_r, 278, "total += harga × qty", "#D8F3EA", warna_garis=hijau)
+    cv.create_line(cx_r, 264, cx_r, 278, arrow="last", fill=hijau, width=2)
+    xr = cx_r + bw / 2 + 8
+    cv.create_line(cx_r + bw / 2, 291, xr, 291, xr, 251, cx_r + bw / 2, 251, arrow="last",
+                   fill=hijau, width=2)
+    cv.create_text(cx_r, 328, text=f"diulang {n}x oleh satu perulangan", fill=C["muted"], font=(F, 9))
+    cv.create_text(cx_r, 352, text="1 variabel total", fill=C["ink"], font=(F, 9, "bold"))
+    cv.create_text(cx_r, 370, text="memori O(1)", fill=hijau, font=(F, 10, "bold"))
+
+    cv.create_text(16, max(y + 74, 410), anchor="nw", fill=C["muted"], font=(F, 9), width=w - 32,
+                   text="Waktu keduanya O(n); perbedaannya ada di konstanta waktu dan memori.")
