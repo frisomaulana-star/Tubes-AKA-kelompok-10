@@ -1,10 +1,10 @@
-# Aplikasi Kasir Toko Alat Tulis (Tugas Besar Algoritma & Rekursif)
+# Aplikasi Kasir (Tugas Besar Algoritma & Rekursif)
 
 Aplikasi kasir desktop berbasis Python + Tkinter.
 
 ## Cara menjalankan
 1. Pasang Python 3.8+ (Tkinter sudah termasuk di Windows/macOS; di Linux: `sudo apt install python3-tk`).
-2. Letakkan `kasir.py`, `algoritma.py`, dan `grafik.py` dalam satu folder.
+2. Letakkan `kasir.py` dan `algoritma.py` dalam satu folder.
 3. Jalankan: `python kasir.py`
 
 ## Fitur
@@ -24,19 +24,3 @@ Aplikasi kasir desktop berbasis Python + Tkinter.
 | `binary_search` | Mencari produk per kode | lo > hi atau ketemu | cari di separuh kiri/kanan |
 
 Kompleksitas: `hitung_total` O(n), `merge_sort` O(n log n), `binary_search` O(log n).
-
-## Grafik T(n) terhadap ukuran input n (`grafik.py`)
-Tombol **Grafik T(n)** di header membuka jendela analisis kompleksitas empiris:
-1. Pilih algoritma (Merge Sort, Hitung Total Keranjang, Binary Search kasus terburuk).
-2. Atur n maksimum dan jumlah titik, lalu klik **Jalankan**.
-3. Program mengukur waktu jalan fungsi rekursif untuk tiap n (terbaik dari 3 percobaan),
-   menggambar grafik T(n) vs n, dan membandingkannya dengan kurva teori c * f(n)
-   (c dicocokkan dengan kuadrat terkecil). Tabel nilai ada di sisi kanan.
-
-| Algoritma | f(n) teori | Bentuk grafik |
-|---|---|---|
-| Merge Sort | n log n | sedikit melengkung ke atas |
-| Hitung Total Keranjang | n | garis lurus |
-| Binary Search | log n | melandai |
-
-Catatan: `merge_sort` memakai penggabungan berindeks (tanpa slicing) supaya benar-benar O(n log n).
