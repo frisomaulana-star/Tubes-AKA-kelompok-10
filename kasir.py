@@ -623,6 +623,7 @@ class KasirApp(tk.Tk):
             self._produk_by_kode(it["kode"])["stok"] -= it["qty"]
 
         banding = self._banding()
+        n_item = len(self.keranjang)
         struk = self._buat_struk(waktu, subtotal, potongan, total, uang, kembalian, pecahan, banding)
         try:
             with open(FILE_RIWAYAT, "a", encoding="utf-8") as f:
@@ -636,7 +637,7 @@ class KasirApp(tk.Tk):
         self._gambar_produk()
         self._simpan_produk()
         self._refresh_keranjang()
-        self._tampil_struk(struk)
+        self._tampil_struk(struk, banding, n_item)
 
     def _buat_struk(self, waktu, subtotal, potongan, total, uang, kembalian, pecahan, banding):
         r = alg.format_rupiah
@@ -661,16 +662,30 @@ class KasirApp(tk.Tk):
         baris += ["", "   Terima kasih sudah berbelanja!"]
         return "\n".join(baris)
 
-    def _tampil_struk(self, teks):
+    def _tampil_struk(self, teks, banding, n_item):
         w = tk.Toplevel(self)
-        w.title("Struk Pembayaran")
-        w.geometry("380x560")
+        w.title("Hasil Pembayaran")
+        w.geometry("440x640")
         w.configure(bg=C["bg"])
-        t = tk.Text(w, font=("Courier New", 10), wrap="none", relief="flat", bg="white")
+        nb = ttk.Notebook(w)
+        tab_struk = tk.Frame(nb, bg=C["bg"])
+        tab_diagram = tk.Frame(nb, bg=C["card"])
+        nb.add(tab_struk, text="  Struk  ")
+        nb.add(tab_diagram, text="  Diagram Rekursif vs Iteratif  ")
+        nb.pack(fill="both", expand=True, padx=10, pady=(10, 0))
+
+        t = tk.Text(tab_struk, font=("Courier New", 10), wrap="none", relief="flat", bg="white")
         t.insert("1.0", teks)
         t.config(state="disabled")
-        t.pack(fill="both", expand=True, padx=12, pady=12)
-        Tombol(w, "Tutup", w.destroy).pack(pady=(0, 12))
+        t.pack(fill="both", expand=True, padx=8, pady=8)
+
+        cv = tk.Canvas(tab_diagram, bg=C["card"], highlightthickness=0)
+        cv.pack(fill="both", expand=True)
+        _hr, tr, _hi, ti = banding
+        cv.bind("<Configure>", lambda _e: grafik.gambar_banding(cv, C, FONT, n_item, tr, ti))
+        w.diagram_tab = tab_diagram   # untuk pengujian
+        w.notebook = nb
+        Tombol(w, "Tutup", w.destroy).pack(pady=12)
 
 
 if __name__ == "__main__":
