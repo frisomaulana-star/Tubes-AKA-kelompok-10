@@ -58,6 +58,29 @@ def ukur(jalan, ulang, data):
     return terbaik
 
 
+SKALA_BERTINGKAT = [10, 50, 100, 250, 500, 1000, 2000, 4000, 8000]
+
+
+def tabel_teks(ns, ti, tr, faktor, sat, tandai=None):
+    """Tabel perbandingan: n | Iteratif | Rekursif | Rek/Iter (monospace, rata kanan)."""
+    baris = [f"{'n':>7}  {f'Iteratif ({sat})':>16}  {f'Rekursif ({sat})':>16}  {'Rek/Iter':>9}"]
+    for n, a, b in zip(ns, ti, tr):
+        r = b / a if a > 0 else 0.0
+        s = f"{n:>7,}  {a * faktor:>16.4f}  {b * faktor:>16.4f}  {r:>8.2f}x"
+        if tandai is not None and n == tandai:
+            s += "  <- ini"
+        baris.append(s)
+    return "\n".join(baris)
+
+
+def tabel_teks_tunggal(ns, ts, c, teori, faktor, sat):
+    """Tabel untuk satu algoritma: n | T(n) hasil ukur | c*f(n) kurva teori."""
+    baris = [f"{'n':>7}  {f'T(n) ukur ({sat})':>20}  {f'teori c*f(n) ({sat})':>22}"]
+    for n, t in zip(ns, ts):
+        baris.append(f"{n:>7,}  {t * faktor:>20.4f}  {c * teori(n) * faktor:>22.4f}")
+    return "\n".join(baris)
+
+
 # ------------------------------------------------------------ sumbu
 def _tick_bagus(vmax, target=5):
     """Daftar tick 0..atas dengan langkah 'bulat' (1, 2, 2.5, 5 x 10^k)."""
@@ -84,8 +107,8 @@ class JendelaGrafik(tk.Toplevel):
         self.C, self.F = C, font
         self.warna = [C["primary"], HIJAU]
         self.title("Grafik T(n) terhadap ukuran input n")
-        self.geometry("1040x620")
-        self.minsize(820, 500)
+        self.geometry("1120x720")
+        self.minsize(860, 600)
         self.configure(bg=C["bg"])
         self.hasil = None   # dict: nama, notasi, teori, ns, seri=[{nama, ts, c}]
 
@@ -108,10 +131,10 @@ class JendelaGrafik(tk.Toplevel):
         lbl("Algoritma")
         self.var_algo = tk.StringVar(value="Hitung Total: Rekursif vs Iteratif")
         ttk.Combobox(isi, textvariable=self.var_algo, values=list(ALGORITMA),
-                     state="readonly", width=32).pack(side="left")
+                     state="readonly", width=30).pack(side="left")
 
         lbl("n maksimum")
-        self.var_nmax = tk.IntVar(value=3000)
+        self.var_nmax = tk.IntVar(value=8000)
         tk.Spinbox(isi, from_=100, to=8000, increment=100, textvariable=self.var_nmax, width=6,
                    relief="flat", highlightbackground=C["line"], highlightthickness=1).pack(side="left")
 
@@ -119,6 +142,11 @@ class JendelaGrafik(tk.Toplevel):
         self.var_titik = tk.IntVar(value=8)
         tk.Spinbox(isi, from_=3, to=15, textvariable=self.var_titik, width=4,
                    relief="flat", highlightbackground=C["line"], highlightthickness=1).pack(side="left")
+
+        lbl("Pilihan n")
+        self.var_skala = tk.StringVar(value="Bertingkat 10-8000")
+        ttk.Combobox(isi, textvariable=self.var_skala, values=["Bertingkat 10-8000", "Merata"],
+                     state="readonly", width=16).pack(side="left")
 
         self.btn = tk.Label(isi, text="Jalankan", bg=C["primary"], fg="white", cursor="hand2",
                             font=(F, 10, "bold"), padx=16, pady=6)
@@ -140,13 +168,23 @@ class JendelaGrafik(tk.Toplevel):
         samping = tk.Frame(isi, bg=C["bg"], width=290)
         samping.grid(row=0, column=1, sticky="ns", padx=(12, 0))
         samping.pack_propagate(False)
-        tk.Label(samping, text="Data pengukuran", bg=C["bg"], fg=C["ink"],
-                 font=(F, 11, "bold"), anchor="w").pack(fill="x")
-        self.tree = ttk.Treeview(samping, columns=("n",), show="headings", height=11)
-        self.tree.pack(fill="x", pady=(6, 8))
+        tk.Label(samping, text="Keterangan", bg=C["bg"], fg=C["ink"],
+                 font=(F, 11, "bold"), anchor="w").pack(fill="x", pady=(0, 6))
         self.lbl_info = tk.Label(samping, text="", bg=C["bg"], fg=C["muted"], font=(F, 9),
                                  justify="left", anchor="nw", wraplength=280)
         self.lbl_info.pack(fill="x")
+
+        # tabel hasil pengukuran, tepat di bawah grafik
+        tabel = tk.Frame(isi, bg=C["bg"])
+        tabel.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(10, 0))
+        tabel.columnconfigure(0, weight=1)
+        self.txt = tk.Text(tabel, height=11, font=("Courier New", 9), relief="flat", bg="white", wrap="none",
+                           highlightbackground=C["line"], highlightthickness=1, padx=10, pady=6)
+        sbt = ttk.Scrollbar(tabel, orient="vertical", command=self.txt.yview)
+        self.txt.configure(yscrollcommand=sbt.set)
+        self.txt.grid(row=0, column=0, sticky="ew")
+        sbt.grid(row=0, column=1, sticky="ns")
+        self._set_tabel("Tabel hasil pengukuran akan muncul di sini setelah klik Jalankan.")
 
         self.lbl_status = tk.Label(self, text="Pilih algoritma lalu klik Jalankan.", bg=C["bg"],
                                    fg=C["muted"], font=(F, 9), anchor="w")
@@ -162,7 +200,10 @@ class JendelaGrafik(tk.Toplevel):
             return
         nama = self.var_algo.get()
         spec = ALGORITMA[nama]
-        ns = sorted({max(2, round(nmax * (k + 1) / titik)) for k in range(titik)})
+        if self.var_skala.get().startswith("Bertingkat"):
+            ns = sorted({n for n in SKALA_BERTINGKAT if n <= nmax} | {nmax})
+        else:
+            ns = sorted({max(2, round(nmax * (k + 1) / titik)) for k in range(titik)})
         seri = [dict(nama=s["nama"], ts=[]) for s in spec["seri"]]
 
         self.lbl_status.config(text=f"Mengukur {nama} ...")
@@ -189,30 +230,27 @@ class JendelaGrafik(tk.Toplevel):
             return 1e3, "ms"
         return 1.0, "detik"
 
+    def _set_tabel(self, teks):
+        self.txt.config(state="normal")
+        self.txt.delete("1.0", "end")
+        self.txt.insert("1.0", teks)
+        self.txt.config(state="disabled")
+
     def _isi_tabel(self):
         h = self.hasil
         seri = h["seri"]
         faktor, sat = self._satuan(max(max(s["ts"]) for s in seri))
         banding = len(seri) == 2
-        kolom = ["n"] + [f"{s['nama']}" for s in seri] + (["Rek/Iter"] if banding else [])
-        if not banding:
-            kolom.append("c·f(n)")
-        self.tree.configure(columns=kolom)
-        for k in kolom:
-            self.tree.heading(k, text=k)
-            self.tree.column(k, width=52 if k == "n" else 74, anchor="e")
-        self.tree.delete(*self.tree.get_children())
-        for i, n in enumerate(h["ns"]):
-            baris = [n] + [f"{s['ts'][i] * faktor:.4g}" for s in seri]
-            if banding:
-                baris.append(f"{seri[0]['ts'][i] / seri[1]['ts'][i]:.2f}x")
-            else:
-                baris.append(f"{seri[0]['c'] * h['teori'](n) * faktor:.4g}")
-            self.tree.insert("", "end", values=baris)
-
-        teks = f"Satuan waktu: {sat}\nKompleksitas teori: {h['notasi']}\n"
         if banding:
-            rasio = sum(seri[0]["ts"][i] / seri[1]["ts"][i] for i in range(len(h["ns"]))) / len(h["ns"])
+            rek = next(s for s in seri if s["nama"] == "Rekursif")
+            ite = next(s for s in seri if s["nama"] == "Iteratif")
+            self._set_tabel(tabel_teks(h["ns"], ite["ts"], rek["ts"], 1e6, "µs"))   # tabel selalu dalam µs
+        else:
+            self._set_tabel(tabel_teks_tunggal(h["ns"], seri[0]["ts"], seri[0]["c"], h["teori"], 1e6, "µs"))
+
+        teks = f"Satuan sumbu grafik: {sat} (tabel: µs)\nKompleksitas teori: {h['notasi']}\n"
+        if banding:
+            rasio = sum(rek["ts"][i] / ite["ts"][i] for i in range(len(h["ns"]))) / len(h["ns"])
             teks += (f"Rekursif rata-rata {rasio:.2f}x lebih lama dari iteratif.\n\n"
                      f"Waktu: keduanya O(n), grafik sama-sama berbentuk garis lurus; "
                      f"beda ada pada konstanta (overhead pemanggilan fungsi).\n"
@@ -397,3 +435,8 @@ def gambar_grafik_banding(cv, C, F, data):
           [("Rekursif", [n + 1 for n in ns], C["primary"]),
            ("Iteratif", [1 for _ in ns], HIJAU)],
           ns, data["n"])
+
+
+def tabel_teks_data(data):
+    """Tabel untuk data dari ukur_banding(); baris transaksi yang baru dibayar diberi tanda."""
+    return tabel_teks(data["ns"], data["ti"], data["tr"], 1e6, "µs", data["n"])

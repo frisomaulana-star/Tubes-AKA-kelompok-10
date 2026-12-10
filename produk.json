@@ -1,0 +1,72 @@
+[
+  {
+    "kode": "P001",
+    "nama": "Pulpen Gel 0.5mm",
+    "desk": "Tinta halus, tidak mudah blobor",
+    "harga": 3500,
+    "stok": 97
+  },
+  {
+    "kode": "P002",
+    "nama": "Buku Tulis 38 Lembar",
+    "desk": "Kertas tebal, sampul bergambar",
+    "harga": 4500,
+    "stok": 74
+  },
+  {
+    "kode": "P003",
+    "nama": "Pensil 2B",
+    "desk": "Hitam pekat, cocok untuk ujian",
+    "harga": 3000,
+    "stok": 114
+  },
+  {
+    "kode": "P004",
+    "nama": "Penghapus Putih",
+    "desk": "Bersih, tidak meninggalkan noda",
+    "harga": 2000,
+    "stok": 88
+  },
+  {
+    "kode": "P005",
+    "nama": "Penggaris 30cm",
+    "desk": "Bening, skala jelas dan tahan lama",
+    "harga": 4000,
+    "stok": 59
+  },
+  {
+    "kode": "P006",
+    "nama": "Spidol Whiteboard",
+    "desk": "Mudah dihapus, warna tajam",
+    "harga": 8500,
+    "stok": 38
+  },
+  {
+    "kode": "P007",
+    "nama": "Stabilo Highlighter",
+    "desk": "Warna stabilo cerah dan tidak tembus",
+    "harga": 9000,
+    "stok": 33
+  },
+  {
+    "kode": "P008",
+    "nama": "Kertas HVS A4 (1 rim)",
+    "desk": "80 gsm, 500 lembar, putih bersih",
+    "harga": 52000,
+    "stok": 12
+  },
+  {
+    "kode": "P009",
+    "nama": "Lem Stik",
+    "desk": "Rekat kuat, tidak lengket di tangan",
+    "harga": 6500,
+    "stok": 41
+  },
+  {
+    "kode": "P010",
+    "nama": "Stapler Mini",
+    "desk": "Ringan, termasuk isi staples",
+    "harga": 12000,
+    "stok": 25
+  }
+]

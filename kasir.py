@@ -665,7 +665,7 @@ class KasirApp(tk.Tk):
     def _tampil_struk(self, teks, banding, n_item):
         w = tk.Toplevel(self)
         w.title("Hasil Pembayaran")
-        w.geometry("540x700")
+        w.geometry("600x760")
         w.configure(bg=C["bg"])
         nb = ttk.Notebook(w)
         tab_struk = tk.Frame(nb, bg=C["bg"])
@@ -679,10 +679,15 @@ class KasirApp(tk.Tk):
         t.config(state="disabled")
         t.pack(fill="both", expand=True, padx=8, pady=8)
 
-        cv = tk.Canvas(tab_diagram, bg=C["card"], highlightthickness=0)
-        cv.pack(fill="both", expand=True)
         _hr, tr, _hi, ti = banding
         data = grafik.ukur_banding(n_item, tr, ti)      # mengukur beberapa n (sekitar 0,1 detik)
+        tabel = tk.Text(tab_diagram, height=len(data["ns"]) + 1, font=("Courier New", 9), relief="flat",
+                        bg=C["bg"], wrap="none", padx=8, pady=4)
+        tabel.insert("1.0", grafik.tabel_teks_data(data))
+        tabel.config(state="disabled")
+        tabel.pack(side="bottom", fill="x", padx=8, pady=(0, 8))      # tabel tepat di bawah grafik
+        cv = tk.Canvas(tab_diagram, bg=C["card"], highlightthickness=0)
+        cv.pack(fill="both", expand=True)
         cv.bind("<Configure>", lambda _e: grafik.gambar_grafik_banding(cv, C, FONT, data))
         w.diagram_tab = tab_diagram   # untuk pengujian
         w.notebook = nb
