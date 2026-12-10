@@ -665,13 +665,13 @@ class KasirApp(tk.Tk):
     def _tampil_struk(self, teks, banding, n_item):
         w = tk.Toplevel(self)
         w.title("Hasil Pembayaran")
-        w.geometry("440x640")
+        w.geometry("540x700")
         w.configure(bg=C["bg"])
         nb = ttk.Notebook(w)
         tab_struk = tk.Frame(nb, bg=C["bg"])
         tab_diagram = tk.Frame(nb, bg=C["card"])
         nb.add(tab_struk, text="  Struk  ")
-        nb.add(tab_diagram, text="  Diagram Rekursif vs Iteratif  ")
+        nb.add(tab_diagram, text="  Grafik Rekursif vs Iteratif  ")
         nb.pack(fill="both", expand=True, padx=10, pady=(10, 0))
 
         t = tk.Text(tab_struk, font=("Courier New", 10), wrap="none", relief="flat", bg="white")
@@ -682,7 +682,8 @@ class KasirApp(tk.Tk):
         cv = tk.Canvas(tab_diagram, bg=C["card"], highlightthickness=0)
         cv.pack(fill="both", expand=True)
         _hr, tr, _hi, ti = banding
-        cv.bind("<Configure>", lambda _e: grafik.gambar_banding(cv, C, FONT, n_item, tr, ti))
+        data = grafik.ukur_banding(n_item, tr, ti)      # mengukur beberapa n (sekitar 0,1 detik)
+        cv.bind("<Configure>", lambda _e: grafik.gambar_grafik_banding(cv, C, FONT, data))
         w.diagram_tab = tab_diagram   # untuk pengujian
         w.notebook = nb
         Tombol(w, "Tutup", w.destroy).pack(pady=12)

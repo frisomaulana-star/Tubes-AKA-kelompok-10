@@ -304,86 +304,96 @@ def buka(master, C, font):
     JendelaGrafik(master, C, font)
 
 
-# ------------------------------------------------------------ diagram untuk struk
-KUNING = "#FEF3C7"
+# ------------------------------------------------------------ grafik untuk struk
+ORANYE = "#F59E0B"
 
 
-def gambar_banding(cv, C, F, n, tr, ti):
-    """Diagram perbandingan rekursif vs iteratif untuk satu transaksi.
-
-    n  : jumlah item di keranjang      tr, ti : waktu rekursif / iteratif (mikrodetik)
-    Bagian atas : diagram batang waktu jalan.
-    Bagian bawah: diagram cara kerja (tumpukan call stack vs satu perulangan).
-    """
-    cv.delete("all")
-    w = cv.winfo_width()
-    if w < 150:
-        return
-    biru, hijau = C["primary"], HIJAU
-
-    # ---- A. diagram batang waktu
-    cv.create_text(16, 18, anchor="w", text="Waktu jalan penghitungan subtotal",
-                   fill=C["ink"], font=(F, 11, "bold"))
-    cv.create_text(16, 38, anchor="w", text=f"{n} item di keranjang  ·  batang lebih pendek = lebih cepat",
-                   fill=C["muted"], font=(F, 9))
-    maks = max(tr, ti, 1e-9)
-    x0 = 82
-    lebar_maks = max(40, w - x0 - 84)
-    for i, (nama, t, warna) in enumerate((("Rekursif", tr, biru), ("Iteratif", ti, hijau))):
-        y = 62 + i * 36
-        cv.create_text(16, y + 11, anchor="w", text=nama, fill=C["ink"], font=(F, 10, "bold"))
-        lebar = max(4, t / maks * lebar_maks)
-        cv.create_rectangle(x0, y, x0 + lebar, y + 22, fill=warna, outline="")
-        cv.create_text(x0 + lebar + 8, y + 11, anchor="w", text=f"{t:.2f} µs", fill=C["ink"], font=(F, 9, "bold"))
-    if ti > 0:
-        cv.create_text(16, 140, anchor="w", fill=C["muted"], font=(F, 9),
-                       text=f"Rekursif sekitar {tr / ti:.1f}x lebih lama (overhead pemanggilan fungsi)")
-    cv.create_line(16, 162, w - 16, 162, fill=C["line"])
-
-    # ---- B. diagram cara kerja & memori
-    cv.create_text(16, 182, anchor="w", text="Cara kerja dan pemakaian memori",
-                   fill=C["ink"], font=(F, 11, "bold"))
-    bw = int(w * 0.40)
-    cx_k, cx_r = w * 0.26, w * 0.74
-    cv.create_text(cx_k, 214, text="REKURSIF", fill=biru, font=(F, 10, "bold"))
-    cv.create_text(cx_r, 214, text="ITERATIF", fill=hijau, font=(F, 10, "bold"))
-
-    def kotak(cx, y, teks, fill, tebal=0, fg=None, warna_garis=None):
-        cv.create_rectangle(cx - bw / 2, y, cx + bw / 2, y + 26, fill=fill,
-                            outline=warna_garis or C["line"], width=tebal or 1)
-        cv.create_text(cx, y + 13, text=teks, fill=fg or C["ink"], font=(F, 9))
-
-    # rekursif: tumpukan frame (n+1 lapis, yang terlalu panjang diringkas)
-    if n + 1 <= 5:
-        label = [f"hitung_total(i={k})" for k in range(n)] + [f"i={n} → 0  (base case)"]
-    else:
-        label = ["hitung_total(i=0)", "hitung_total(i=1)", "hitung_total(i=2)", "⋮",
-                 f"i={n} → 0  (base case)"]
-    y = 238
-    for j, teks in enumerate(label):
-        if teks == "⋮":
-            cv.create_text(cx_k, y + 10, text="⋮", fill=C["muted"], font=(F, 12, "bold"))
-            y += 22
+def ukur_banding(n_item, tr_us, ti_us, nmax=1500, titik=8):
+    """Waktu rekursif vs iteratif untuk beberapa n. Titik n = n_item memakai nilai transaksi
+    sebenarnya (tr_us, ti_us dalam mikrodetik), sisanya diukur ulang dengan data uji."""
+    spec = ALGORITMA["Hitung Total: Rekursif vs Iteratif"]
+    rek, ite = spec["seri"]
+    n_item = max(1, n_item)
+    ns = sorted({n_item} | {round(nmax * (k + 1) / titik) for k in range(titik)})
+    tr, ti = [], []
+    for n in ns:
+        if n == n_item:
+            tr.append(tr_us / 1e6)
+            ti.append(ti_us / 1e6)
         else:
-            dasar = j == len(label) - 1
-            kotak(cx_k, y, teks, KUNING if dasar else C["accent"], warna_garis=biru)
-            y += 26
-        if j < len(label) - 1:
-            cv.create_line(cx_k, y, cx_k, y + 14, arrow="last", fill=biru, width=2)
-            y += 14
-    cv.create_text(cx_k, y + 22, text=f"{n + 1} lapis call stack", fill=C["ink"], font=(F, 9, "bold"))
-    cv.create_text(cx_k, y + 40, text="memori O(n)", fill=biru, font=(F, 10, "bold"))
+            d = spec["buat"](n)
+            tr.append(ukur(rek["jalan"], rek["ulang"], d))
+            ti.append(ukur(ite["jalan"], ite["ulang"], d))
+    return dict(n=n_item, ns=ns, tr=tr, ti=ti)
 
-    # iteratif: satu perulangan, satu variabel
-    kotak(cx_r, 238, "for item in keranjang:", C["accent"], warna_garis=hijau)
-    kotak(cx_r, 278, "total += harga × qty", "#D8F3EA", warna_garis=hijau)
-    cv.create_line(cx_r, 264, cx_r, 278, arrow="last", fill=hijau, width=2)
-    xr = cx_r + bw / 2 + 8
-    cv.create_line(cx_r + bw / 2, 291, xr, 291, xr, 251, cx_r + bw / 2, 251, arrow="last",
-                   fill=hijau, width=2)
-    cv.create_text(cx_r, 328, text=f"diulang {n}x oleh satu perulangan", fill=C["muted"], font=(F, 9))
-    cv.create_text(cx_r, 352, text="1 variabel total", fill=C["ink"], font=(F, 9, "bold"))
-    cv.create_text(cx_r, 370, text="memori O(1)", fill=hijau, font=(F, 10, "bold"))
 
-    cv.create_text(16, max(y + 74, 410), anchor="nw", fill=C["muted"], font=(F, 9), width=w - 32,
-                   text="Waktu keduanya O(n); perbedaannya ada di konstanta waktu dan memori.")
+def _plot(cv, C, F, x, y, w, h, judul, seri, ns, tandai):
+    """Satu grafik garis di dalam kotak (x, y, w, h). seri = [(nama, [y...], warna), ...]."""
+    kiri, kanan, atas, bawah = 58, 16, 44, 34
+    px0, py0 = x + kiri, y + atas
+    pw, ph = w - kiri - kanan, h - atas - bawah
+    yticks = _tick_bagus(max(max(v) for _, v, _ in seri), 4)
+    xticks = _tick_bagus(max(ns), 5)
+    ytop, xtop = yticks[-1], xticks[-1]
+
+    def px(n):
+        return px0 + n / xtop * pw
+
+    def py(v):
+        return py0 + ph - v / ytop * ph
+
+    cv.create_text(x + 4, y + 10, anchor="w", text=judul, fill=C["ink"], font=(F, 10, "bold"))
+    # legenda
+    lx = x + 4
+    ly = y + 28
+    for nama, _v, warna in seri:
+        cv.create_line(lx, ly, lx + 20, ly, fill=warna, width=2)
+        cv.create_oval(lx + 7, ly - 3, lx + 13, ly + 3, fill=warna, outline="white")
+        cv.create_text(lx + 26, ly, anchor="w", text=nama, fill=C["ink"], font=(F, 9))
+        lx += 26 + 8 * len(nama) + 14
+    cv.create_oval(lx + 5, ly - 5, lx + 15, ly + 5, outline=ORANYE, width=2)
+    cv.create_text(lx + 22, ly, anchor="w", text=f"transaksi ini (n={tandai})", fill=C["ink"], font=(F, 9))
+
+    for v in yticks:
+        yy = py(v)
+        cv.create_line(px0, yy, px0 + pw, yy, fill=C["line"])
+        cv.create_text(px0 - 6, yy, anchor="e", text=_fmt(round(v, 3)), fill=C["muted"], font=(F, 8))
+    for v in xticks:
+        xx = px(v)
+        cv.create_line(xx, py0 + ph, xx, py0 + ph + 3, fill=C["muted"])
+        cv.create_text(xx, py0 + ph + 13, text=_fmt(v), fill=C["muted"], font=(F, 8))
+    cv.create_line(px0, py0, px0, py0 + ph, fill=C["muted"])
+    cv.create_line(px0, py0 + ph, px0 + pw, py0 + ph, fill=C["muted"])
+    cv.create_text(px0 + pw / 2, y + h - 6, text="n (jumlah item)", fill=C["muted"], font=(F, 8))
+
+    for nama, v, warna in seri:
+        pts = []
+        for n, t in zip(ns, v):
+            pts += [px(n), py(t)]
+        cv.create_line(*pts, fill=warna, width=2)
+        for n, t in zip(ns, v):
+            cv.create_oval(px(n) - 3, py(t) - 3, px(n) + 3, py(t) + 3, fill=warna, outline="white")
+    for nama, v, warna in seri:   # tandai titik transaksi ini
+        i = ns.index(tandai)
+        cv.create_oval(px(tandai) - 6, py(v[i]) - 6, px(tandai) + 6, py(v[i]) + 6, outline=ORANYE, width=2)
+
+
+def gambar_grafik_banding(cv, C, F, data):
+    """Dua grafik garis rekursif vs iteratif: waktu T(n) dan memori M(n) (lapis call stack)."""
+    cv.delete("all")
+    w, h = cv.winfo_width(), cv.winfo_height()
+    if w < 250 or h < 300:
+        return
+    ns = data["ns"]
+    faktor, sat = (1e6, "µs") if max(data["tr"] + data["ti"]) < 1e-3 else (1e3, "ms")
+    tinggi = (h - 20) // 2
+    _plot(cv, C, F, 8, 4, w - 16, tinggi,
+          f"Waktu jalan T(n) dalam {sat}  -  keduanya O(n)",
+          [("Rekursif", [t * faktor for t in data["tr"]], C["primary"]),
+           ("Iteratif", [t * faktor for t in data["ti"]], HIJAU)],
+          ns, data["n"])
+    _plot(cv, C, F, 8, 12 + tinggi, w - 16, tinggi,
+          "Memori M(n): lapis call stack  -  rekursif O(n), iteratif O(1)",
+          [("Rekursif", [n + 1 for n in ns], C["primary"]),
+           ("Iteratif", [1 for _ in ns], HIJAU)],
+          ns, data["n"])
